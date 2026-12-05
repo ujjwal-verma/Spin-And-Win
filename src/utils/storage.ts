@@ -122,6 +122,7 @@ export interface PersistedSettings {
   voiceEnabled: boolean;
   autoZoom: boolean;
   spinSpeed: SpinSpeed;
+  customSpinSeconds: number;
   removeAfterPick: boolean;
   selectedClass: string;
   selectedSection: string; // 'ALL' or specific section e.g. 'A'
@@ -210,14 +211,19 @@ export function loadSettings(): PersistedSettings {
     const raw = localStorage.getItem(STORAGE_KEY_SETTINGS);
     if (raw) {
       const parsed = JSON.parse(raw);
+      const rawCustom = Number(parsed.customSpinSeconds);
+      const customSpinSeconds = Number.isFinite(rawCustom)
+        ? Math.min(30, Math.max(2, Math.round(rawCustom)))
+        : 10;
       return {
         finish: ['brass', 'obsidian', 'maple'].includes(parsed.finish) ? parsed.finish : 'brass',
         muted: Boolean(parsed.muted),
         voiceEnabled: Boolean(parsed.voiceEnabled),
         autoZoom: parsed.autoZoom === undefined ? true : Boolean(parsed.autoZoom),
-        spinSpeed: ['quick', 'normal', 'suspense'].includes(parsed.spinSpeed)
+        spinSpeed: ['quick', 'normal', 'suspense', 'custom'].includes(parsed.spinSpeed)
           ? parsed.spinSpeed
           : 'normal',
+        customSpinSeconds,
         removeAfterPick: Boolean(parsed.removeAfterPick),
         selectedClass: typeof parsed.selectedClass === 'string' && parsed.selectedClass ? parsed.selectedClass : 'Class 1',
         selectedSection: typeof parsed.selectedSection === 'string' && parsed.selectedSection ? parsed.selectedSection : 'A',
@@ -232,7 +238,8 @@ export function loadSettings(): PersistedSettings {
     voiceEnabled: false,
     autoZoom: true,
     spinSpeed: 'normal',
-    removeAfterPick: false,
+    customSpinSeconds: 10,
+    removeAfterPick: true,
     selectedClass: 'Class 1',
     selectedSection: 'A',
   };

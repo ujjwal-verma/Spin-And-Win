@@ -20,7 +20,7 @@ export type CameraPreset = 'front' | 'studio' | 'crown' | 'side';
 
 export type WheelFinish = 'brass' | 'obsidian' | 'maple';
 
-export type SpinSpeed = 'quick' | 'normal' | 'suspense';
+export type SpinSpeed = 'quick' | 'normal' | 'suspense' | 'custom';
 
 export interface SpinResult {
   student: Student;

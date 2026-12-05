@@ -6,10 +6,14 @@ import {
   Layers,
   Maximize2,
   Minimize2,
+  Minus,
   Play,
+  Plus,
+  RotateCcw,
   Shuffle,
   Speech,
   Upload,
+  UserMinus,
   Users,
   UsersRound,
   Volume2,
@@ -30,6 +34,8 @@ interface BottomDockProps {
   cameraPreset: CameraPreset;
   finish: WheelFinish;
   spinSpeed: SpinSpeed;
+  customSpinSeconds: number;
+  removeAfterPick: boolean;
   autoZoom: boolean;
   voiceEnabled: boolean;
   muted: boolean;
@@ -38,12 +44,15 @@ interface BottomDockProps {
   rosterOpen: boolean;
   onSpin: () => void;
   onReshuffle: () => void;
+  onToggleRemoveAfterPick: () => void;
+  onRestoreRemoved: () => void;
   onSelectClass: (className: string) => void;
   onSelectSection: (section: string) => void;
   onOpenRoster: (initialTab?: RosterDrawerTab) => void;
   onCameraPreset: (preset: CameraPreset) => void;
   onFinishChange: (finish: WheelFinish) => void;
   onCycleSpinSpeed: () => void;
+  onCustomSpinSecondsChange: (seconds: number) => void;
   onToggleAutoZoom: () => void;
   onToggleVoice: () => void;
   onToggleMute: () => void;
@@ -65,9 +74,10 @@ const FINISH_OPTIONS: { id: WheelFinish; label: string; swatch: string }[] = [
 ];
 
 const SPEED_LABEL: Record<SpinSpeed, string> = {
-  quick: 'Quick',
-  normal: 'Normal',
-  suspense: 'Suspense',
+  quick: 'Quick 2.5s',
+  normal: 'Normal 5s',
+  suspense: 'Suspense 10s',
+  custom: 'Custom',
 };
 
 export function BottomDock({
@@ -82,6 +92,8 @@ export function BottomDock({
   cameraPreset,
   finish,
   spinSpeed,
+  customSpinSeconds,
+  removeAfterPick,
   autoZoom,
   voiceEnabled,
   muted,
@@ -90,12 +102,15 @@ export function BottomDock({
   rosterOpen,
   onSpin,
   onReshuffle,
+  onToggleRemoveAfterPick,
+  onRestoreRemoved,
   onSelectClass,
   onSelectSection,
   onOpenRoster,
   onCameraPreset,
   onFinishChange,
   onCycleSpinSpeed,
+  onCustomSpinSecondsChange,
   onToggleAutoZoom,
   onToggleVoice,
   onToggleMute,
@@ -157,17 +172,106 @@ export function BottomDock({
           <span>Reshuffle</span>
         </button>
 
-        {/* Spin Speed Preset Cycler */}
+        {/* Unique Selection / Auto-Remove Picked Participant Toggle */}
         <button
           type="button"
-          onClick={onCycleSpinSpeed}
-          disabled={isSpinning}
-          title="Switch spin speed (Quick / Normal / Suspense)"
-          className="inline-flex items-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 py-1.5 sm:py-2 rounded-lg text-xs font-medium bg-[#1a1f2c] text-[#e2e8f0] border border-white/10 hover:bg-[#222838] hover:text-white disabled:opacity-45 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e2b659]"
+          onClick={onToggleRemoveAfterPick}
+          aria-pressed={removeAfterPick}
+          title={
+            removeAfterPick
+              ? 'No Repeat: ON — selected participant is automatically removed so every pick is unique'
+              : 'No Repeat: OFF — selected participants stay on the wheel'
+          }
+          className={`inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e2b659] ${
+            removeAfterPick
+              ? 'bg-[#222838] text-[#f0cf7b] border-[#dfb355]/65 hover:bg-[#293044]'
+              : 'bg-[#1a1f2c] text-[#94a3b8] border-white/10 hover:bg-[#222838] hover:text-white'
+          }`}
         >
-          <Gauge className="w-3.5 h-3.5 text-[#dfb355] shrink-0" aria-hidden="true" />
-          <span>{SPEED_LABEL[spinSpeed]}</span>
+          <UserMinus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+          <span>No Repeat</span>
         </button>
+
+        {/* One-Click Restore Removed Participants when any have been picked */}
+        {classTotalCount > activeCount && (
+          <button
+            type="button"
+            onClick={onRestoreRemoved}
+            disabled={isSpinning}
+            title="Restore all removed participants back onto the wheel"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] sm:min-h-[40px] px-2.5 py-1.5 sm:py-2 rounded-lg text-xs font-semibold bg-[#1a1f2c] text-[#f0cf7b] border border-[#dfb355]/45 hover:bg-[#222838] hover:border-[#dfb355]/75 disabled:opacity-40 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e2b659]"
+          >
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">
+              Restore ({classTotalCount - activeCount})
+            </span>
+          </button>
+        )}
+
+        {/* Spin Speed Preset Cycler + Inline Custom Spin Timer (2–30s) */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-[#0d1018] border border-white/10 shrink-0">
+          <button
+            type="button"
+            onClick={onCycleSpinSpeed}
+            disabled={isSpinning}
+            title="Switch spin timer (Quick 2.5s / Normal 5s / Suspense 10s / Custom)"
+            className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-2 rounded-md text-xs font-medium transition-colors disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e2b659] ${
+              spinSpeed === 'suspense' || spinSpeed === 'custom'
+                ? 'bg-[#222838] text-[#f0cf7b]'
+                : 'bg-[#1a1f2c] text-[#e2e8f0] hover:bg-[#222838] hover:text-white'
+            }`}
+          >
+            <Gauge className="w-3.5 h-3.5 text-[#dfb355] shrink-0" aria-hidden="true" />
+            <span className="tabular-nums">{SPEED_LABEL[spinSpeed]}</span>
+          </button>
+
+          {spinSpeed === 'custom' && (
+            <div className="inline-flex items-center gap-0.5 pl-0.5">
+              <button
+                type="button"
+                disabled={isSpinning || customSpinSeconds <= 2}
+                onClick={() => onCustomSpinSecondsChange(Math.max(2, customSpinSeconds - 1))}
+                aria-label="Decrease custom spin seconds"
+                className="inline-flex items-center justify-center w-6 h-7 sm:h-8 rounded-md bg-[#1a1f2c] text-[#cbd5e1] hover:text-white hover:bg-[#242b3c] disabled:opacity-35 cursor-pointer"
+              >
+                <Minus className="w-3 h-3" aria-hidden="true" />
+              </button>
+              <label className="sr-only" htmlFor="custom-spin-seconds">
+                Custom spin duration in seconds
+              </label>
+              <div className="relative inline-flex items-center">
+                <input
+                  id="custom-spin-seconds"
+                  type="number"
+                  min={2}
+                  max={30}
+                  step={1}
+                  disabled={isSpinning}
+                  value={customSpinSeconds}
+                  onChange={(e) => {
+                    const v = parseInt(e.target.value, 10);
+                    if (!Number.isNaN(v)) {
+                      onCustomSpinSecondsChange(Math.min(30, Math.max(2, v)));
+                    }
+                  }}
+                  className="w-11 h-7 sm:h-8 pl-1.5 pr-3.5 rounded-md bg-[#1a1f2c] border border-[#dfb355]/45 text-xs font-mono tabular-nums text-center text-white focus:outline-none focus:border-[#dfb355] select-text [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#94a3b8]">
+                  s
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={isSpinning || customSpinSeconds >= 30}
+                onClick={() => onCustomSpinSecondsChange(Math.min(30, customSpinSeconds + 1))}
+                aria-label="Increase custom spin seconds"
+                className="inline-flex items-center justify-center w-6 h-7 sm:h-8 rounded-md bg-[#1a1f2c] text-[#cbd5e1] hover:text-white hover:bg-[#242b3c] disabled:opacity-35 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Quick Class & Section Selectors */}
         {availableClasses.length > 0 && (

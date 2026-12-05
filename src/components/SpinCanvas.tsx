@@ -13,10 +13,12 @@ interface SpinCanvasProps {
   activeStudents: Student[];
   finish: WheelFinish;
   spinSpeed: SpinSpeed;
+  customSpinSeconds: number;
   autoZoom: boolean;
   onSpinStart: () => void;
   onSpinComplete: (result: SpinResult) => void;
   onLiveStudentChange: (student: Student | null) => void;
+  onSpinTimeRemaining?: (secondsLeft: number | null) => void;
 }
 
 export const SpinCanvas = forwardRef<SpinCanvasHandle, SpinCanvasProps>(function SpinCanvas(
@@ -24,10 +26,12 @@ export const SpinCanvas = forwardRef<SpinCanvasHandle, SpinCanvasProps>(function
     activeStudents,
     finish,
     spinSpeed,
+    customSpinSeconds,
     autoZoom,
     onSpinStart,
     onSpinComplete,
     onLiveStudentChange,
+    onSpinTimeRemaining,
   },
   ref
 ) {
@@ -35,12 +39,23 @@ export const SpinCanvas = forwardRef<SpinCanvasHandle, SpinCanvasProps>(function
   const managerRef = useRef<SpinSceneManager | null>(null);
   const [webglError, setWebglError] = useState<string>('');
 
-  const callbacksRef = useRef({ onSpinStart, onSpinComplete, onLiveStudentChange });
-  callbacksRef.current = { onSpinStart, onSpinComplete, onLiveStudentChange };
+  const callbacksRef = useRef({
+    onSpinStart,
+    onSpinComplete,
+    onLiveStudentChange,
+    onSpinTimeRemaining,
+  });
+  callbacksRef.current = {
+    onSpinStart,
+    onSpinComplete,
+    onLiveStudentChange,
+    onSpinTimeRemaining,
+  };
 
   const initialStudentsRef = useRef(activeStudents);
   const initialFinishRef = useRef(finish);
   const initialSpeedRef = useRef(spinSpeed);
+  const initialCustomSecRef = useRef(customSpinSeconds);
   const initialAutoZoomRef = useRef(autoZoom);
 
   useEffect(() => {
@@ -54,11 +69,13 @@ export const SpinCanvas = forwardRef<SpinCanvasHandle, SpinCanvasProps>(function
         initialStudentsRef.current,
         initialFinishRef.current,
         initialSpeedRef.current,
+        initialCustomSecRef.current,
         initialAutoZoomRef.current,
         {
           onSpinStart: () => callbacksRef.current.onSpinStart(),
           onSpinComplete: (res) => callbacksRef.current.onSpinComplete(res),
           onLiveStudentChange: (st) => callbacksRef.current.onLiveStudentChange(st),
+          onSpinTimeRemaining: (sec) => callbacksRef.current.onSpinTimeRemaining?.(sec),
           onWebglError: (msg) => setWebglError(msg),
         }
       );
@@ -86,6 +103,10 @@ export const SpinCanvas = forwardRef<SpinCanvasHandle, SpinCanvasProps>(function
   useEffect(() => {
     managerRef.current?.setSpinSpeed(spinSpeed);
   }, [spinSpeed]);
+
+  useEffect(() => {
+    managerRef.current?.setCustomSpinSeconds(customSpinSeconds);
+  }, [customSpinSeconds]);
 
   useEffect(() => {
     managerRef.current?.setAutoZoom(autoZoom);

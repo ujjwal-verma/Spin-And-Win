@@ -40,12 +40,12 @@ const REVEAL_ZOOM_POSE: CameraPose = {
 };
 
 const SPIN_SPEED_CONFIG: Record<
-  SpinSpeed,
+  Exclude<SpinSpeed, 'custom'>,
   { minDuration: number; maxDuration: number; minTurns: number; maxTurns: number }
 > = {
-  quick: { minDuration: 2.3, maxDuration: 2.8, minTurns: 3, maxTurns: 4 },
-  normal: { minDuration: 4.4, maxDuration: 5.2, minTurns: 5, maxTurns: 7 },
-  suspense: { minDuration: 6.4, maxDuration: 7.4, minTurns: 7, maxTurns: 10 },
+  quick: { minDuration: 2.3, maxDuration: 2.7, minTurns: 3, maxTurns: 4 },
+  normal: { minDuration: 4.8, maxDuration: 5.2, minTurns: 6, maxTurns: 7 },
+  suspense: { minDuration: 9.8, maxDuration: 10.2, minTurns: 12, maxTurns: 15 },
 };
 
 export interface SpinLaunchOptions {
@@ -59,6 +59,7 @@ export interface SceneCallbacks {
   onSpinStart?: () => void;
   onSpinComplete?: (result: SpinResult) => void;
   onLiveStudentChange?: (student: Student | null) => void;
+  onSpinTimeRemaining?: (secondsLeft: number | null) => void;
   onWebglError?: (message: string) => void;
 }
 
@@ -103,6 +104,7 @@ export class SpinSceneManager {
   private students: Student[];
   private finish: WheelFinish;
   private spinSpeed: SpinSpeed = 'normal';
+  private customSpinSeconds = 10;
   private autoZoomEnabled = true;
   private maxAnisotropy: number;
 
@@ -111,11 +113,12 @@ export class SpinSceneManager {
   private angularVelocity = 0; // signed rad/s
   private isSpinning = false;
   private spinElapsed = 0;
-  private spinDuration = 4.8;
+  private spinDuration = 5.0;
   private spinStartAngle = 0;
   private spinTotalDelta = 0; // negative = CW, positive = CCW
   private lastPegBucket = -1;
   private lastReportedIndex = -1;
+  private lastReportedTenths = -1;
 
   // Spring-loaded 3D flapper state
   private flapperAngle = 0;
@@ -164,6 +167,7 @@ export class SpinSceneManager {
     initialStudents: Student[],
     initialFinish: WheelFinish,
     initialSpinSpeed: SpinSpeed,
+    initialCustomSpinSeconds: number,
     initialAutoZoom: boolean,
     callbacks: SceneCallbacks
   ) {
@@ -171,6 +175,7 @@ export class SpinSceneManager {
     this.students = initialStudents;
     this.finish = initialFinish;
     this.spinSpeed = initialSpinSpeed;
+    this.customSpinSeconds = Math.min(30, Math.max(2, Math.round(initialCustomSpinSeconds)));
     this.autoZoomEnabled = initialAutoZoom;
     this.callbacks = callbacks;
 
@@ -544,6 +549,10 @@ export class SpinSceneManager {
     this.spinSpeed = speed;
   }
 
+  public setCustomSpinSeconds(seconds: number): void {
+    this.customSpinSeconds = Math.min(30, Math.max(2, Math.round(seconds)));
+  }
+
   public setAutoZoom(enabled: boolean): void {
     this.autoZoomEnabled = enabled;
   }
@@ -637,23 +646,35 @@ export class SpinSceneManager {
     if (direction === -1 && deltaToMod > 0) deltaToMod -= TWO_PI;
     if (direction === 1 && deltaToMod < 0) deltaToMod += TWO_PI;
 
-    const cfg = SPIN_SPEED_CONFIG[this.spinSpeed];
     const flickBoostTurns =
       options?.initialFlickSpeed != null
         ? Math.min(3, Math.floor(options.initialFlickSpeed / 6))
         : 0;
 
-    const extraTurns = this.prefersReducedMotion
-      ? 1
-      : cfg.minTurns +
-        Math.floor(Math.random() * (cfg.maxTurns - cfg.minTurns + 1)) +
-        flickBoostTurns;
+    let targetDuration: number;
+    let extraTurns: number;
+
+    if (this.spinSpeed === 'custom') {
+      targetDuration = this.prefersReducedMotion ? 1.0 : this.customSpinSeconds;
+      const baseTurns = Math.max(2, Math.round(targetDuration * 1.35));
+      extraTurns = this.prefersReducedMotion
+        ? 1
+        : baseTurns + Math.floor(Math.random() * 3) + flickBoostTurns;
+    } else {
+      const cfg = SPIN_SPEED_CONFIG[this.spinSpeed];
+      targetDuration = this.prefersReducedMotion
+        ? 1.0
+        : cfg.minDuration + Math.random() * (cfg.maxDuration - cfg.minDuration);
+      extraTurns = this.prefersReducedMotion
+        ? 1
+        : cfg.minTurns +
+          Math.floor(Math.random() * (cfg.maxTurns - cfg.minTurns + 1)) +
+          flickBoostTurns;
+    }
 
     this.spinTotalDelta = deltaToMod + direction * extraTurns * TWO_PI;
     this.spinStartAngle = this.wheelAngle;
-    this.spinDuration = this.prefersReducedMotion
-      ? 1.0
-      : cfg.minDuration + Math.random() * (cfg.maxDuration - cfg.minDuration);
+    this.spinDuration = targetDuration;
     this.spinElapsed = 0;
     this.isSpinning = true;
     this.celebrationTimer = 0;
@@ -661,6 +682,7 @@ export class SpinSceneManager {
     this.userInterruptedCamera = false;
     this.lastPegBucket = this.getCurrentSliceIndex();
     this.lastReportedIndex = this.lastPegBucket;
+    this.lastReportedTenths = Math.ceil(this.spinDuration * 10);
 
     // Remember current camera pose so auto-zoom can pull back smoothly after the reveal
     if (this.autoZoomEnabled && !this.prefersReducedMotion) {
@@ -673,6 +695,7 @@ export class SpinSceneManager {
 
     spinAudio.playSpinLaunch();
     this.callbacks.onSpinStart?.();
+    this.callbacks.onSpinTimeRemaining?.(Number(this.spinDuration.toFixed(1)));
     this.lastFrameTime = performance.now();
     this.requestRender();
     return true;
@@ -735,12 +758,20 @@ export class SpinSceneManager {
       this.chaserPhase += dt * (0.8 + absSpeed * 0.45);
       this.wheelAssembly.updateChaserBulbs('spinning', this.chaserPhase);
 
-      // Dramatic auto-zoom toward 12 o'clock pointer during final deceleration (t >= 0.64)
+      const remaining = Math.max(0, this.spinDuration - this.spinElapsed);
+      const tenths = Math.ceil(remaining * 10);
+      if (tenths !== this.lastReportedTenths) {
+        this.lastReportedTenths = tenths;
+        this.callbacks.onSpinTimeRemaining?.(tenths / 10);
+      }
+
+      // Dramatic auto-zoom toward 12 o'clock pointer during final deceleration (last ~2.4s)
+      const zoomLeadSeconds = Math.min(2.4, this.spinDuration * 0.36);
       if (
         this.autoZoomEnabled &&
         !this.prefersReducedMotion &&
         !this.userInterruptedCamera &&
-        t >= 0.64 &&
+        remaining <= zoomLeadSeconds &&
         !this.cameraGoalPos
       ) {
         this.cameraGoalPos = REVEAL_ZOOM_POSE.position.clone();
@@ -767,6 +798,7 @@ export class SpinSceneManager {
       if (t >= 1) {
         this.isSpinning = false;
         this.angularVelocity = 0;
+        this.callbacks.onSpinTimeRemaining?.(null);
         const winIdx = this.getCurrentSliceIndex();
         const winner = this.students[winIdx];
 

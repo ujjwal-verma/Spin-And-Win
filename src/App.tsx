@@ -42,6 +42,9 @@ export default function App() {
   const [history, setHistory] = useState<SpinHistoryEntry[]>(() => loadHistory());
   const [finish, setFinish] = useState<WheelFinish>(initialSettings.finish);
   const [spinSpeed, setSpinSpeed] = useState<SpinSpeed>(initialSettings.spinSpeed);
+  const [customSpinSeconds, setCustomSpinSeconds] = useState<number>(
+    initialSettings.customSpinSeconds
+  );
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(initialSettings.voiceEnabled);
   const [autoZoom, setAutoZoom] = useState<boolean>(initialSettings.autoZoom);
   const [muted, setMuted] = useState<boolean>(initialSettings.muted);
@@ -58,6 +61,7 @@ export default function App() {
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('studio');
   const [isSpinning, setIsSpinning] = useState(false);
   const [liveStudent, setLiveStudent] = useState<Student | null>(null);
+  const [spinTimeRemaining, setSpinTimeRemaining] = useState<number | null>(null);
   const [winner, setWinner] = useState<SpinResult | null>(null);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [rosterTab, setRosterTab] = useState<RosterDrawerTab>('roster');
@@ -158,6 +162,7 @@ export default function App() {
     saveSettings({
       finish,
       spinSpeed,
+      customSpinSeconds,
       voiceEnabled,
       autoZoom,
       muted,
@@ -168,6 +173,7 @@ export default function App() {
   }, [
     finish,
     spinSpeed,
+    customSpinSeconds,
     voiceEnabled,
     autoZoom,
     muted,
@@ -335,7 +341,13 @@ export default function App() {
 
   const handleCycleSpinSpeed = useCallback(() => {
     setSpinSpeed((prev) =>
-      prev === 'quick' ? 'normal' : prev === 'normal' ? 'suspense' : 'quick'
+      prev === 'quick'
+        ? 'normal'
+        : prev === 'normal'
+          ? 'suspense'
+          : prev === 'suspense'
+            ? 'custom'
+            : 'quick'
     );
   }, []);
 
@@ -365,6 +377,14 @@ export default function App() {
       prev.map((s) => (s.id === pickedId ? { ...s, active: false } : s))
     );
     setWinner(null);
+  }, [winner]);
+
+  const handleKeepWinnerOnWheel = useCallback(() => {
+    if (!winner) return;
+    const pickedId = winner.student.id;
+    setStudents((prev) =>
+      prev.map((s) => (s.id === pickedId ? { ...s, active: true } : s))
+    );
   }, [winner]);
 
   const handleCameraPreset = useCallback((preset: CameraPreset) => {
@@ -732,10 +752,12 @@ export default function App() {
         activeStudents={activeWheelStudents}
         finish={finish}
         spinSpeed={spinSpeed}
+        customSpinSeconds={customSpinSeconds}
         autoZoom={autoZoom}
         onSpinStart={handleSpinStart}
         onSpinComplete={handleSpinComplete}
         onLiveStudentChange={setLiveStudent}
+        onSpinTimeRemaining={setSpinTimeRemaining}
       />
 
       {/* Minimal Top-Left Title Wordmark & Quiet Unboxed Active Class Metadata */}
@@ -771,26 +793,40 @@ export default function App() {
         </div>
       </header>
 
-      {/* Subtle Live Tick Readout During Spin (Top-Center) */}
-      {isSpinning && liveStudent && (
+      {/* Subtle Live Tick & Countdown Timer Readout During Spin (Top-Center) */}
+      {isSpinning && (liveStudent || spinTimeRemaining !== null) && (
         <div
-          className="fixed top-16 sm:top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center w-[min(340px,90vw)]"
+          className="fixed top-16 sm:top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center w-[min(360px,90vw)]"
           aria-live="off"
         >
-          <p className="text-[11px] font-medium tracking-wide text-[#cbd5e1] drop-shadow-[0_1px_6px_rgba(0,0,0,0.8)]">
-            {liveStudent.className} · Section {liveStudent.section}
-          </p>
-          <p
-            className="mt-0.5 text-lg sm:text-2xl font-semibold text-[#fdf4dc] tracking-tight truncate drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            {liveStudent.name}
-          </p>
+          <div className="flex items-center justify-center gap-2 text-[11px] font-medium tracking-wide text-[#cbd5e1] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+            {liveStudent && (
+              <span>
+                {liveStudent.className} · Section {liveStudent.section}
+              </span>
+            )}
+            {spinTimeRemaining !== null && (
+              <>
+                {liveStudent && <span aria-hidden="true">·</span>}
+                <span className="font-mono tabular-nums text-[#f0cf7b] font-semibold">
+                  {spinTimeRemaining.toFixed(1)}s
+                </span>
+              </>
+            )}
+          </div>
+          {liveStudent && (
+            <p
+              className="mt-0.5 text-lg sm:text-2xl font-semibold text-[#fdf4dc] tracking-tight truncate drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+              style={{ fontFamily: 'var(--font-display)' }}
+            >
+              {liveStudent.name}
+            </p>
+          )}
         </div>
       )}
 
-      {/* Empty Active Wheel Recovery Prompt */}
-      {!isSpinning && activeWheelStudents.length === 0 && (
+      {/* Empty Active Wheel Recovery Prompt (hidden while WinnerBanner is still showing the final pick) */}
+      {!isSpinning && activeWheelStudents.length === 0 && !winner && (
         <div className="fixed top-16 sm:top-6 left-1/2 -translate-x-1/2 z-20 w-[min(440px,92vw)]">
           <div className="rounded-xl bg-[#131823] border border-white/12 px-5 py-4 text-center shadow-[0_18px_45px_rgba(0,0,0,0.6)]">
             <p className="text-sm font-medium text-white">
@@ -848,8 +884,12 @@ export default function App() {
         <WinnerBanner
           result={winner}
           canRemove={winnerStillActive}
+          autoRemoved={removeAfterPick}
+          hasMoreStudents={activeWheelStudents.length > 0}
           onSpinAgain={handleSpin}
           onRemoveAndSpin={handleRemoveWinnerFromWheel}
+          onKeepWinner={handleKeepWinnerOnWheel}
+          onRestoreAll={handleRestoreClassActive}
           onDismiss={() => setWinner(null)}
         />
       )}
@@ -867,6 +907,8 @@ export default function App() {
         cameraPreset={cameraPreset}
         finish={finish}
         spinSpeed={spinSpeed}
+        customSpinSeconds={customSpinSeconds}
+        removeAfterPick={removeAfterPick}
         autoZoom={autoZoom}
         voiceEnabled={voiceEnabled}
         muted={muted}
@@ -875,12 +917,15 @@ export default function App() {
         rosterOpen={rosterOpen}
         onSpin={handleSpin}
         onReshuffle={handleShuffleClassStudents}
+        onToggleRemoveAfterPick={() => setRemoveAfterPick((v) => !v)}
+        onRestoreRemoved={handleRestoreClassActive}
         onSelectClass={handleSelectClass}
         onSelectSection={handleSelectSection}
         onOpenRoster={handleOpenRoster}
         onCameraPreset={handleCameraPreset}
         onFinishChange={setFinish}
         onCycleSpinSpeed={handleCycleSpinSpeed}
+        onCustomSpinSecondsChange={setCustomSpinSeconds}
         onToggleAutoZoom={() => setAutoZoom((v) => !v)}
         onToggleVoice={handleToggleVoice}
         onToggleMute={() => setMuted((v) => !v)}

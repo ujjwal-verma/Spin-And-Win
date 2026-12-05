@@ -1,19 +1,27 @@
-import { Play, UserMinus, X } from 'lucide-react';
+import { Play, RotateCcw, UserMinus, X } from 'lucide-react';
 import { SpinResult } from '../types';
 
 interface WinnerBannerProps {
   result: SpinResult | null;
   canRemove: boolean;
+  autoRemoved: boolean;
+  hasMoreStudents: boolean;
   onSpinAgain: () => void;
   onRemoveAndSpin: () => void;
+  onKeepWinner: () => void;
+  onRestoreAll: () => void;
   onDismiss: () => void;
 }
 
 export function WinnerBanner({
   result,
   canRemove,
+  autoRemoved,
+  hasMoreStudents,
   onSpinAgain,
   onRemoveAndSpin,
+  onKeepWinner,
+  onRestoreAll,
   onDismiss,
 }: WinnerBannerProps) {
   if (!result) return null;
@@ -41,7 +49,9 @@ export function WinnerBanner({
             aria-hidden="true"
           />
           <span>Selected Student</span>
-          <span aria-hidden="true" className="text-white/30">·</span>
+          <span aria-hidden="true" className="text-white/30">
+            ·
+          </span>
           <span className="text-[#cbd5e1]">
             {result.student.className} · Section {result.student.section}
           </span>
@@ -54,17 +64,34 @@ export function WinnerBanner({
           {result.student.name}
         </h2>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={onSpinAgain}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#dfb355] text-[#11141c] text-xs font-semibold hover:bg-[#ecc46d] transition-colors whitespace-nowrap cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-            <span>Spin Again</span>
-          </button>
+        {autoRemoved && !canRemove && (
+          <p className="mt-1 text-xs text-[#f0cf7b]/90">
+            Removed from the wheel so every spin picks a unique participant.
+          </p>
+        )}
 
-          {canRemove && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {hasMoreStudents ? (
+            <button
+              type="button"
+              onClick={onSpinAgain}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#dfb355] text-[#11141c] text-xs font-semibold hover:bg-[#ecc46d] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>{autoRemoved ? 'Spin Next' : 'Spin Again'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onRestoreAll}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#dfb355] text-[#11141c] text-xs font-semibold hover:bg-[#ecc46d] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>All Picked — Restore All</span>
+            </button>
+          )}
+
+          {canRemove ? (
             <button
               type="button"
               onClick={onRemoveAndSpin}
@@ -73,6 +100,17 @@ export function WinnerBanner({
               <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Remove from Wheel</span>
             </button>
+          ) : (
+            autoRemoved && (
+              <button
+                type="button"
+                onClick={onKeepWinner}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#1d2332] border border-white/12 text-[#cbd5e1] text-xs font-medium hover:bg-[#272f42] hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Keep on Wheel</span>
+              </button>
+            )
           )}
         </div>
       </div>
