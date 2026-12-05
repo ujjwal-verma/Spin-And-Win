@@ -213,7 +213,7 @@ export function loadSettings(): PersistedSettings {
       const parsed = JSON.parse(raw);
       const rawCustom = Number(parsed.customSpinSeconds);
       const customSpinSeconds = Number.isFinite(rawCustom)
-        ? Math.min(30, Math.max(2, Math.round(rawCustom)))
+        ? Math.min(60, Math.max(2, Math.round(rawCustom)))
         : 10;
       return {
         finish: ['brass', 'obsidian', 'maple'].includes(parsed.finish) ? parsed.finish : 'brass',

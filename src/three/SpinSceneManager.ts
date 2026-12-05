@@ -112,6 +112,7 @@ export class SpinSceneManager {
   private wheelAngle = 0; // radians around Z (clockwise spin decreases angle)
   private angularVelocity = 0; // signed rad/s
   private isSpinning = false;
+  private spinStartTime = 0;
   private spinElapsed = 0;
   private spinDuration = 5.0;
   private spinStartAngle = 0;
@@ -175,7 +176,7 @@ export class SpinSceneManager {
     this.students = initialStudents;
     this.finish = initialFinish;
     this.spinSpeed = initialSpinSpeed;
-    this.customSpinSeconds = Math.min(30, Math.max(2, Math.round(initialCustomSpinSeconds)));
+    this.customSpinSeconds = Math.min(60, Math.max(2, Math.round(initialCustomSpinSeconds)));
     this.autoZoomEnabled = initialAutoZoom;
     this.callbacks = callbacks;
 
@@ -550,7 +551,7 @@ export class SpinSceneManager {
   }
 
   public setCustomSpinSeconds(seconds: number): void {
-    this.customSpinSeconds = Math.min(30, Math.max(2, Math.round(seconds)));
+    this.customSpinSeconds = Math.min(60, Math.max(2, Math.round(seconds)));
   }
 
   public setAutoZoom(enabled: boolean): void {
@@ -655,26 +656,24 @@ export class SpinSceneManager {
     let extraTurns: number;
 
     if (this.spinSpeed === 'custom') {
-      targetDuration = this.prefersReducedMotion ? 1.0 : this.customSpinSeconds;
-      const baseTurns = Math.max(2, Math.round(targetDuration * 1.35));
-      extraTurns = this.prefersReducedMotion
-        ? 1
-        : baseTurns + Math.floor(Math.random() * 3) + flickBoostTurns;
+      targetDuration = this.customSpinSeconds;
+      const baseTurns = Math.max(2, Math.round(targetDuration * 1.55));
+      extraTurns = baseTurns + Math.floor(Math.random() * 3) + flickBoostTurns;
     } else {
       const cfg = SPIN_SPEED_CONFIG[this.spinSpeed];
-      targetDuration = this.prefersReducedMotion
-        ? 1.0
-        : cfg.minDuration + Math.random() * (cfg.maxDuration - cfg.minDuration);
-      extraTurns = this.prefersReducedMotion
-        ? 1
-        : cfg.minTurns +
-          Math.floor(Math.random() * (cfg.maxTurns - cfg.minTurns + 1)) +
-          flickBoostTurns;
+      targetDuration =
+        cfg.minDuration + Math.random() * (cfg.maxDuration - cfg.minDuration);
+      extraTurns =
+        cfg.minTurns +
+        Math.floor(Math.random() * (cfg.maxTurns - cfg.minTurns + 1)) +
+        flickBoostTurns;
     }
 
+    const startNow = performance.now();
     this.spinTotalDelta = deltaToMod + direction * extraTurns * TWO_PI;
     this.spinStartAngle = this.wheelAngle;
     this.spinDuration = targetDuration;
+    this.spinStartTime = startNow;
     this.spinElapsed = 0;
     this.isSpinning = true;
     this.celebrationTimer = 0;
@@ -696,7 +695,7 @@ export class SpinSceneManager {
     spinAudio.playSpinLaunch();
     this.callbacks.onSpinStart?.();
     this.callbacks.onSpinTimeRemaining?.(Number(this.spinDuration.toFixed(1)));
-    this.lastFrameTime = performance.now();
+    this.lastFrameTime = startNow;
     this.requestRender();
     return true;
   }
@@ -735,17 +734,19 @@ export class SpinSceneManager {
 
   private spinEase(t: number): number {
     const inv = 1 - Math.min(1, Math.max(0, t));
-    return 1 - Math.pow(inv, 4.25);
+    // Gentler deceleration curve on longer 10s–60s spins so the wheel stays visibly moving right to 0.0s
+    const power = THREE.MathUtils.lerp(3.25, 2.45, THREE.MathUtils.clamp((this.spinDuration - 3) / 10, 0, 1));
+    return 1 - Math.pow(inv, power);
   }
 
-  private stepSimulation(dt: number): boolean {
+  private stepSimulation(dt: number, now: number): boolean {
     let needsMoreFrames = false;
 
-    // 1. Spin wheel physics
+    // 1. Spin wheel physics (exact wall-clock elapsed time so timer is identical on every display/GPU)
     if (this.isSpinning) {
       needsMoreFrames = true;
       const prevAngle = this.wheelAngle;
-      this.spinElapsed += dt;
+      this.spinElapsed = Math.max(0, (now - this.spinStartTime) / 1000);
       const t = Math.min(1, this.spinElapsed / this.spinDuration);
       const eased = this.spinEase(t);
 
@@ -1007,7 +1008,7 @@ export class SpinSceneManager {
       const dt = Math.min(0.05, Math.max(0.001, rawDt));
       this.lastFrameTime = now;
 
-      const activeAnim = this.stepSimulation(dt);
+      const activeAnim = this.stepSimulation(dt, now);
       const controlsMoved = this.controls.update();
 
       this.renderer.render(this.scene, this.camera);

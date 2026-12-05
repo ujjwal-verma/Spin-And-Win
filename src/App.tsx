@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, RotateCcw } from 'lucide-react';
+import { Plus, RotateCcw, Timer } from 'lucide-react';
 import { BottomDock } from './components/BottomDock';
 import { RosterDrawer, RosterDrawerTab } from './components/RosterDrawer';
 import { SpinCanvas, SpinCanvasHandle } from './components/SpinCanvas';
@@ -793,34 +793,32 @@ export default function App() {
         </div>
       </header>
 
-      {/* Subtle Live Tick & Countdown Timer Readout During Spin (Top-Center) */}
+      {/* Prominent Live Countdown Timer & Tick Readout During Spin (Top-Center) */}
       {isSpinning && (liveStudent || spinTimeRemaining !== null) && (
         <div
-          className="fixed top-16 sm:top-6 left-1/2 -translate-x-1/2 z-20 pointer-events-none text-center w-[min(360px,90vw)]"
+          className="fixed top-16 sm:top-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center text-center w-[min(420px,92vw)]"
           aria-live="off"
         >
-          <div className="flex items-center justify-center gap-2 text-[11px] font-medium tracking-wide text-[#cbd5e1] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
-            {liveStudent && (
-              <span>
-                {liveStudent.className} · Section {liveStudent.section}
+          {spinTimeRemaining !== null && (
+            <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-xl bg-[#121620] border border-[#dfb355]/55 shadow-[0_12px_32px_rgba(0,0,0,0.65)]">
+              <Timer className="w-5 h-5 sm:w-6 sm:h-6 text-[#dfb355] shrink-0" aria-hidden="true" />
+              <span className="font-mono tabular-nums text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight text-[#f0cf7b] leading-none">
+                {spinTimeRemaining.toFixed(1)}s
               </span>
-            )}
-            {spinTimeRemaining !== null && (
-              <>
-                {liveStudent && <span aria-hidden="true">·</span>}
-                <span className="font-mono tabular-nums text-[#f0cf7b] font-semibold">
-                  {spinTimeRemaining.toFixed(1)}s
-                </span>
-              </>
-            )}
-          </div>
+            </div>
+          )}
           {liveStudent && (
-            <p
-              className="mt-0.5 text-lg sm:text-2xl font-semibold text-[#fdf4dc] tracking-tight truncate drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              {liveStudent.name}
-            </p>
+            <div className="mt-2 max-w-full">
+              <p
+                className="text-lg sm:text-2xl font-semibold text-[#fdf4dc] tracking-tight truncate drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {liveStudent.name}
+              </p>
+              <p className="text-xs font-medium tracking-wide text-[#cbd5e1] drop-shadow-[0_1px_6px_rgba(0,0,0,0.85)]">
+                {liveStudent.className} · Section {liveStudent.section}
+              </p>
+            </div>
           )}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -117,6 +118,23 @@ export function BottomDock({
   onToggleFullscreen,
   onToggleHud,
 }: BottomDockProps) {
+  const [customDraft, setCustomDraft] = useState(String(customSpinSeconds));
+
+  useEffect(() => {
+    setCustomDraft(String(customSpinSeconds));
+  }, [customSpinSeconds]);
+
+  const commitCustomDraft = (raw: string) => {
+    const parsed = parseInt(raw, 10);
+    if (Number.isNaN(parsed)) {
+      setCustomDraft(String(customSpinSeconds));
+      return;
+    }
+    const clamped = Math.min(60, Math.max(2, parsed));
+    onCustomSpinSecondsChange(clamped);
+    setCustomDraft(String(clamped));
+  };
+
   return (
     <div
       className="fixed inset-x-0 bottom-3 sm:bottom-5 z-20 flex flex-col items-center px-2 sm:px-4 pointer-events-none"
@@ -232,9 +250,9 @@ export function BottomDock({
                 disabled={isSpinning || customSpinSeconds <= 2}
                 onClick={() => onCustomSpinSecondsChange(Math.max(2, customSpinSeconds - 1))}
                 aria-label="Decrease custom spin seconds"
-                className="inline-flex items-center justify-center w-6 h-7 sm:h-8 rounded-md bg-[#1a1f2c] text-[#cbd5e1] hover:text-white hover:bg-[#242b3c] disabled:opacity-35 cursor-pointer"
+                className="inline-flex items-center justify-center w-7 h-7 sm:h-8 rounded-md bg-[#1a1f2c] text-[#cbd5e1] hover:text-white hover:bg-[#242b3c] disabled:opacity-35 cursor-pointer"
               >
-                <Minus className="w-3 h-3" aria-hidden="true" />
+                <Minus className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <label className="sr-only" htmlFor="custom-spin-seconds">
                 Custom spin duration in seconds
@@ -242,32 +260,40 @@ export function BottomDock({
               <div className="relative inline-flex items-center">
                 <input
                   id="custom-spin-seconds"
-                  type="number"
-                  min={2}
-                  max={30}
-                  step={1}
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
                   disabled={isSpinning}
-                  value={customSpinSeconds}
+                  value={customDraft}
                   onChange={(e) => {
-                    const v = parseInt(e.target.value, 10);
-                    if (!Number.isNaN(v)) {
-                      onCustomSpinSecondsChange(Math.min(30, Math.max(2, v)));
+                    const digits = e.target.value.replace(/[^\d]/g, '').slice(0, 2);
+                    setCustomDraft(digits);
+                    const parsed = parseInt(digits, 10);
+                    if (!Number.isNaN(parsed) && parsed >= 2) {
+                      onCustomSpinSecondsChange(Math.min(60, parsed));
                     }
                   }}
-                  className="w-11 h-7 sm:h-8 pl-1.5 pr-3.5 rounded-md bg-[#1a1f2c] border border-[#dfb355]/45 text-xs font-mono tabular-nums text-center text-white focus:outline-none focus:border-[#dfb355] select-text [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  onBlur={() => commitCustomDraft(customDraft)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      commitCustomDraft(customDraft);
+                      (e.currentTarget as HTMLInputElement).blur();
+                    }
+                  }}
+                  className="w-14 h-7 sm:h-8 pl-2 pr-5 rounded-md bg-[#1a1f2c] border border-[#dfb355]/50 text-xs sm:text-sm font-mono font-semibold tabular-nums text-center text-[#fdf4dc] focus:outline-none focus:border-[#dfb355] select-text"
                 />
-                <span className="pointer-events-none absolute right-1.5 text-[10px] font-mono text-[#94a3b8]">
+                <span className="pointer-events-none absolute right-2 text-[11px] font-mono text-[#94a3b8]">
                   s
                 </span>
               </div>
               <button
                 type="button"
-                disabled={isSpinning || customSpinSeconds >= 30}
-                onClick={() => onCustomSpinSecondsChange(Math.min(30, customSpinSeconds + 1))}
+                disabled={isSpinning || customSpinSeconds >= 60}
+                onClick={() => onCustomSpinSecondsChange(Math.min(60, customSpinSeconds + 1))}
                 aria-label="Increase custom spin seconds"
-                className="inline-flex items-center justify-center w-6 h-7 sm:h-8 rounded-md bg-[#1a1f2c] text-[#cbd5e1] hover:text-white hover:bg-[#242b3c] disabled:opacity-35 cursor-pointer"
+                className="inline-flex items-center justify-center w-7 h-7 sm:h-8 rounded-md bg-[#1a1f2c] text-[#cbd5e1] hover:text-white hover:bg-[#242b3c] disabled:opacity-35 cursor-pointer"
               >
-                <Plus className="w-3 h-3" aria-hidden="true" />
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
           )}
