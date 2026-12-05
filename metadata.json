@@ -1,0 +1,6 @@
+{
+  "name": "Meridian Spin",
+  "description": "A handcrafted 3D spinning wheel game for randomly selecting students with realistic physics, custom rosters, and studio lighting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
